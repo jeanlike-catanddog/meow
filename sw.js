@@ -1,6 +1,6 @@
 /* 喵喵小小窩 service worker：讓遊戲可以安裝到手機桌面、沒網路也能打開。
    每次發布都要把 CACHE 的數字加一，大家才會拿到新版。 */
-const CACHE = "meow-games-v2";
+const CACHE = "meow-games-v3";
 
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k); await self.clients.claim(); })()); });

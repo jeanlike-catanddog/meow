@@ -20,7 +20,9 @@ const NET = (function(){
   const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* 不用 I、O、0、1，比較不會看錯 */
   const rnd = n => { let s = ""; const a = new Uint32Array(n); crypto.getRandomValues(a); for(const x of a) s += ABC[x % ABC.length]; return s; };
 
-  let ws = null, hb = 0, pc = null, dc = null, role = null, code = "", peerId = "", cb = () => {}, closed = true, joinT = 0, remote = "";
+  let ws = null, hb = 0, pc = null, dc = null, role = null, code = "", peerId = "", cb = () => {}, closed = true, joinT = 0, remote = "", cid = "";
+  /* 公用伺服器只轉送「PeerJS 格式」的訊息：一定要有 type: "data" 和 connectionId（開頭 dc_），提議還要有 label、reliable、serialization */
+  const wrap = (o, offer) => Object.assign(o, { type: "data", connectionId: cid }, offer ? { label: cid, reliable: true, serialization: "json" } : {});
   const pend = [];   /* 對方的連線資訊比 sdp 先到時先存著 */
 
   function sig(id){
@@ -44,7 +46,7 @@ const NET = (function(){
     if(pc){ try{ pc.close(); }catch(e){} }
     pending.length = 0;
     const p = pc = new RTCPeerConnection(ICE);
-    p.onicecandidate = e => { if(e.candidate && remote) sigSend("CANDIDATE", remote, { c: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate }); };
+    p.onicecandidate = e => { if(e.candidate && remote) sigSend("CANDIDATE", remote, wrap({ candidate: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate })); };
     p.onconnectionstatechange = () => { if(p !== pc) return; if(p.connectionState === "failed") lost(); };
     return p;
   }
@@ -62,17 +64,18 @@ const NET = (function(){
     if(m.type === "OFFER" && role === "host"){
       /* 房間只給兩個人：已經連著別人時不理新的（同一個人重新連線可以） */
       if(dc && dc.readyState === "open" && m.src !== remote) return;
-      remote = m.src; const c = newPc();
+      remote = m.src; cid = p.connectionId || cid; const c = newPc();
       c.ondatachannel = e => useDc(e.channel);
-      try{ await c.setRemoteDescription(p.sdp); const a = await c.createAnswer(); await c.setLocalDescription(a); sigSend("ANSWER", remote, { sdp: c.localDescription }); flush(); }catch(e){}
+      try{ await c.setRemoteDescription(p.sdp); const a = await c.createAnswer(); await c.setLocalDescription(a); sigSend("ANSWER", remote, wrap({ sdp: sdpOf(c.localDescription) })); flush(); }catch(e){}
     } else if(m.type === "ANSWER" && role === "guest" && pc){
       try{ await pc.setRemoteDescription(p.sdp); flush(); }catch(e){}
     } else if(m.type === "CANDIDATE" && pc && m.src === remote){
-      if(pc.remoteDescription) try{ await pc.addIceCandidate(p.c); }catch(e){} else pending.push(p.c);
+      if(pc.remoteDescription) try{ await pc.addIceCandidate(p.candidate); }catch(e){} else pending.push(p.candidate);
     } else if(m.type === "EXPIRE" && role === "guest"){
       fail("找不到這個房間，房間碼對嗎？");
     }
   }
+  const sdpOf = d => ({ type: d.type, sdp: d.sdp });
   async function flush(){ while(pending.length){ const c = pending.shift(); try{ await pc.addIceCandidate(c); }catch(e){} } }
   function fail(t){ clearTimeout(joinT); cb("error", t); }
 
@@ -89,10 +92,10 @@ const NET = (function(){
   async function join(c, onEvent){
     leave(); closed = false; cb = onEvent || cb; role = "guest"; code = String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     if(code.length !== 5){ fail("房間碼是 5 個字喔"); return; }
-    remote = PREFIX + code; peerId = PREFIX + "g" + rnd(8);
+    remote = PREFIX + code; peerId = PREFIX + "g" + rnd(8); cid = "dc_" + rnd(10).toLowerCase();
     try{ await sig(peerId); }catch(e){ fail("連不上牽線的伺服器，檢查一下網路再試一次"); return; }
     const p = newPc(); useDc(p.createDataChannel("g", { ordered: true }));
-    try{ const o = await p.createOffer(); await p.setLocalDescription(o); sigSend("OFFER", remote, { sdp: p.localDescription }); }catch(e){ fail("這支手機的瀏覽器不支援連線"); return; }
+    try{ const o = await p.createOffer(); await p.setLocalDescription(o); sigSend("OFFER", remote, wrap({ sdp: sdpOf(p.localDescription) }, true)); }catch(e){ fail("這支手機的瀏覽器不支援連線"); return; }
     clearTimeout(joinT); joinT = setTimeout(() => { if(!dc || dc.readyState !== "open") fail("連不上對方。房間碼對嗎？對方還開著房間嗎？也可以換成行動網路試試"); }, 20000);
   }
   function send(o){ try{ if(dc && dc.readyState === "open"){ dc.send(JSON.stringify(o)); return true; } }catch(e){} return false; }
