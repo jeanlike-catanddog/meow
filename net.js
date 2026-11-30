@@ -53,7 +53,9 @@ const NET = (function(){
   const pending = pend;
   function useDc(d){
     dc = d;
-    d.onopen = () => { if(d !== dc) return; clearTimeout(joinT); cb("open"); };
+    /* 房主這邊收到的通道有時候一拿到就已經開好了，不會再有 onopen：要自己補一次（不然會一直卡在「等朋友加入」） */
+    let fired = false; const opened = () => { if(d !== dc || fired) return; fired = true; clearTimeout(joinT); cb("open"); };
+    d.onopen = opened; if(d.readyState === "open") setTimeout(opened, 0);
     d.onmessage = e => { if(d !== dc) return; let m; try{ m = JSON.parse(e.data); }catch(x){ return; } cb("msg", m); };
     d.onclose = () => { if(d === dc) lost(); };
   }
@@ -81,11 +83,13 @@ const NET = (function(){
 
   async function host(onEvent, again){
     leave(); closed = false; cb = onEvent || cb; role = "host";
-    for(let i = 0; i < 4; i++){
-      code = again && i === 0 ? again : rnd(5);
+    /* 重新整理網頁時想用原本的房間碼：伺服器可能還記得舊的連線，多等幾次（最多約 30 秒），還是不行才換新的碼 */
+    for(let i = 0; i < 14; i++){
+      code = again && i < 10 ? again : rnd(5);
       try{ await sig(PREFIX + code); cb("code", code); return code; }
       catch(e){ if(e.message !== "taken"){ fail("連不上牽線的伺服器，檢查一下網路再試一次"); return null; }
-        if(again && i === 0) await new Promise(r => setTimeout(r, 3000)); }
+        if(again && i < 10) await new Promise(r => setTimeout(r, 3000)); }
+      if(closed) return null;
     }
     fail("開房間失敗，再試一次"); return null;
   }

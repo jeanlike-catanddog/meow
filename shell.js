@@ -265,7 +265,7 @@ const App = (function(){
       else { netUi.st = "lost"; if(had) toast("斷線了，正在重新連線…", 3000); retry(); }
       refreshRoomUi();
     } else if(type === "error"){
-      if(NET.role === "guest" && rejoinN > 0 && rejoinN < 6){ retry(); return; }
+      if(NET.role === "guest" && rejoinN > 0 && rejoinN < 12){ retry(); return; }
       netUi = { st: "off", code: netUi.code, err: data }; mate = null; firePres(); saveRoom(true); refreshRoomUi();
     }
   }
@@ -498,9 +498,10 @@ const App = (function(){
       try{ if(navigator.share){ await navigator.share({ text: txt }); return; } }catch(e){ return; }
       try{ await navigator.clipboard.writeText(txt); toast("複製好了，貼給朋友吧"); }catch(e){ toast("房間碼：" + esc(netUi.code)); } });
     const nm = q("#rmName");
-    if(nm) nm.addEventListener("change", () => { me.name = nm.value.trim().slice(0, 8) || "我"; store.set("mg_name", me.name); });
-    box.querySelectorAll("[data-cat]").forEach(b => b.addEventListener("click", () => { SFX.tap(); me.cat = b.dataset.cat; store.set("mg_cat", me.cat); render(); }));
     const saveName = () => { if(nm){ me.name = nm.value.trim().slice(0, 8) || "我"; store.set("mg_name", me.name); } };
+    if(nm) nm.addEventListener("change", () => { me.name = nm.value.trim().slice(0, 8) || "我"; store.set("mg_name", me.name); });
+    box.querySelectorAll("[data-cat]").forEach(b => b.addEventListener("click", () => { SFX.tap(); saveName(); me.cat = b.dataset.cat; store.set("mg_cat", me.cat);
+      box.innerHTML = roomHtml(); bindRoom(box); const hc = document.querySelector(".hc.big"); if(hc) hc.innerHTML = sprite(me.cat, "wave"); }));
     if(q("#rmHost")) q("#rmHost").addEventListener("click", () => { SFX.select(); saveName(); openRoom(); });
     if(q("#rmJoinB")) q("#rmJoinB").addEventListener("click", () => { SFX.tap(); saveName(); q("#rmJoinBox").classList.remove("hidden"); q("#rmCode").focus(); });
     const go2 = () => { const c = q("#rmCode").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if(c.length !== 5){ toast("房間碼是 5 個字喔"); return; } SFX.select(); saveName(); joinRoom(c); };
@@ -530,10 +531,12 @@ const App = (function(){
       SFX.tap(); go("game/" + b.dataset.g); }));
     $("bSnd").addEventListener("click", () => { SFX.toggle(); render(); });
     bindRoom($("roomBox"));
-    let last = netUi.st + live();
-    roomUiHook = () => { const box = $("roomBox"); if(!box) return; const k = netUi.st + live(); if(k === last && netUi.st !== "off") return; last = k;
-      if(document.activeElement && box.contains(document.activeElement) && netUi.st === "off" && !netUi.err) return;
-      render(); };
+    /* 連線狀態變了：只換房間那一格和雙人遊戲卡片，不要整頁重畫（不然會跳回最上面，看不到房間碼） */
+    let last = netUi.st + live() + netUi.err;
+    roomUiHook = () => { const box = $("roomBox"); if(!box) return; const k = netUi.st + live() + netUi.err; if(k === last) return; last = k;
+      box.innerHTML = roomHtml(); bindRoom(box);
+      v.querySelectorAll("[data-g]").forEach(c => { if(!PAIR.has(c.dataset.g)) return; const lock = !live(); c.classList.toggle("lock", lock);
+        const t = c.querySelector(".gLock"); if(lock && !t) c.insertAdjacentHTML("beforeend", `<span class="gLock">${icon("lock")}先連線</span>`); if(!lock && t) t.remove(); }); };
   }
 
   function viewGame(v, id){
@@ -557,7 +560,6 @@ const App = (function(){
 
   function start(){
     applyKb(); setupHaptic(); resumeRoom();
-    window.addEventListener("pagehide", () => { if(NET.open) NET.send({ t: "bye" }); });
     window.addEventListener("hashchange", render);
     render();
     if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
