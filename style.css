@@ -1,0 +1,76 @@
+/* 喵喵小遊戲 — 基本樣式（從喵喵小窩抄需要的部分） */
+@font-face{font-family:"Cubic11";src:url("fonts/Cubic_11.woff2") format("woff2");font-display:swap}
+/* 像素字體裡的「畫」筆畫擠在一起，這一個字改用 Noto Sans CJK TC（OFL）的正常字形 */
+@font-face{font-family:"Cubic11";src:url("fonts/cubic_fix.woff") format("woff");unicode-range:U+756B;font-display:swap}
+:root{--pinkT:#d35d7b;--mintT:#3f9c76;--card:#fff;--onPink:#fff;--grid:rgba(90,59,46,.045);--bg:#f6eee3;--paper:#fffaf2;--ink:#5a3b2e;--line:#5a3b2e;--shadow:#e3cfba;--muted:#8f7365;--pink:#f08aa0;--pinkL:#ffe1e7;--mint:#7cc7a5;--mintL:#e2f5ec;--sun:#f6c45f;--sky:#eaf4f4}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;color:var(--ink);font-family:"Cubic11","DotGothic16",-apple-system,"PingFang TC","Noto Sans TC",monospace}
+body[data-font="sys"]{font-family:"DotGothic16",-apple-system,"PingFang TC","Noto Sans TC",monospace}
+body{background-color:var(--bg);background-image:linear-gradient(var(--grid) 2px,transparent 2px),linear-gradient(90deg,var(--grid) 2px,transparent 2px);background-size:24px 24px;
+  padding:calc(10px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom));user-select:none;-webkit-user-select:none;overflow-x:hidden}
+svg{image-rendering:pixelated}
+button,input,textarea{font:inherit;color:inherit;cursor:inherit!important}
+#app{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:12px;position:relative;z-index:1}
+.deco{position:fixed;width:70px;opacity:.25;z-index:0;pointer-events:none}
+.hidden{display:none!important}
+.box{background:var(--paper);border:3px solid var(--line);box-shadow:5px 5px 0 var(--shadow);position:relative}
+.btn{border:3px solid var(--line);background:var(--pink);color:var(--onPink);padding:11px 16px;box-shadow:4px 4px 0 var(--shadow);width:100%;font-size:17px;letter-spacing:2px}
+.btn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--shadow)}
+.btn.sub{background:var(--card);color:var(--ink);font-size:14px;width:auto;padding:7px 12px;letter-spacing:0}
+.btn.mint{background:var(--mint)}
+.btn:disabled{opacity:.5}
+.muted{color:var(--muted)}
+h2{font-weight:400;font-size:20px;margin:0 0 8px}
+.bob{animation:bob 1.4s steps(2) infinite}.bob2{animation:bob 1.4s steps(2) infinite;animation-delay:-.7s}
+@keyframes bob{50%{transform:translateY(-3px)}}
+
+.gtop{display:flex;align-items:center;gap:8px}
+.gtop .gname{font-size:18px;flex:1}
+/* fx */
+.float{position:fixed;width:44px;height:44px;pointer-events:none;animation:up 2.2s steps(14) forwards;z-index:40}
+.float svg{width:100%;height:100%}
+@keyframes up{0%{transform:translateY(0) scale(.6);opacity:0}12%{opacity:1;transform:translateY(-20px) scale(1)}100%{transform:translateY(-280px);opacity:0}}
+#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;background:var(--card);border:3px solid var(--line);box-shadow:4px 4px 0 var(--shadow);padding:8px 12px;font-size:14px;display:flex;align-items:center;gap:8px;max-width:calc(90vw / var(--z,1))}
+#toast svg{width:30px;height:30px}
+.careModal{position:fixed;inset:0;z-index:85;background:rgba(60,35,30,.4);display:flex;align-items:center;justify-content:center;padding:14px}
+.careModal .cmBox{background:var(--paper);border:3px solid var(--line);border-radius:16px;box-shadow:0 6px 0 var(--shadow);padding:14px;width:min(calc(94vw / var(--z,1)),400px);text-align:center;max-height:calc(92dvh / var(--z,1));overflow:auto}
+.careModal h3{font-weight:400;margin:0 0 8px;font-size:19px}
+.careModal p{font-size:14px;line-height:1.6;margin:6px 0}.careModal p b{font-weight:400;color:var(--pinkT)}
+.careModal .k{font-size:12px;color:var(--muted);margin-top:8px}
+.btn,.chat .bar button.send,#nav b,.gcard .gb,.qdBtn,.pbN,.pc.sel .pcTag,.alBar .btn{text-shadow:1px 1px 0 rgba(60,30,20,.28)}
+.btn.mint{color:var(--line);text-shadow:none}
+.btn.sub{text-shadow:none}
+
+/* ---------- 大廳 ---------- */
+body{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+#app{gap:14px}
+.hero{padding:14px 12px 12px;text-align:center;background:linear-gradient(180deg,#fff3e6 0%,var(--paper) 70%)}
+.heroCats{display:flex;justify-content:center;align-items:flex-end;gap:0;margin-top:-4px}
+.heroCats .hc svg{width:72px;height:72px;display:block}
+.heroCats .hc.big svg{width:112px;height:112px}
+.heroT{font-weight:400;font-size:28px;letter-spacing:4px;margin:2px 0 0;color:var(--pinkT);text-shadow:2px 2px 0 #fff,3px 3px 0 var(--shadow)}
+.heroS{margin:6px 0 0;font-size:14px;line-height:1.6;color:var(--muted);letter-spacing:.5px}
+.secT{display:flex;align-items:center;gap:6px;font-size:17px;margin:4px 2px 0}
+.secT svg{width:22px;height:22px}
+.games{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gcard{padding:10px;text-align:center;border:3px solid var(--line);background:var(--card);box-shadow:4px 4px 0 var(--shadow);display:flex;flex-direction:column;align-items:center;gap:4px;font:inherit;color:inherit}
+.gcard:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--shadow)}
+.gcard .gi{position:relative;display:block;min-width:76px;height:76px}
+.gcard .gi svg{width:76px;height:76px;display:block}
+.gcard .gn{font-size:18px;color:var(--ink);letter-spacing:.5px;word-break:keep-all}
+.gcard .gd{font-size:13px;color:var(--ink);opacity:.82;line-height:1.45}
+.gcard.slot{border-style:dashed;border-color:#c9b29e;background:rgba(255,250,242,.6);box-shadow:none}
+.gcard.slot .gi svg{width:44px;height:44px;margin:16px auto;opacity:.45}
+.gcard.slot .gn,.gcard.slot .gd{color:var(--muted)}
+.gcard .gi .ga{position:relative;display:block;width:96px;height:76px}
+.ga .gaL{position:absolute;display:block}.ga .gaL svg{width:100%;height:auto;display:block}
+.ga .gaGround{position:absolute;left:0;right:0;bottom:4%;height:3px;background:var(--line)}
+.foot{display:flex;gap:10px;justify-content:center;margin-top:4px}
+.foot .btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.foot .btn svg{width:20px;height:20px}
+.pad{padding:14px}
+
+/* ---------- 遊戲頁 ---------- */
+.gtop{margin-bottom:2px}
+#gArea{display:flex;flex-direction:column;gap:12px}
+

@@ -1,0 +1,17 @@
+{
+  "name": "喵喵小小窩",
+  "short_name": "喵喵小小窩",
+  "description": "像素貓咪的小遊戲合輯，不用登入，打開就能玩",
+  "start_url": "./#home",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6eee3",
+  "theme_color": "#f6eee3",
+  "lang": "zh-Hant",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
