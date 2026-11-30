@@ -156,8 +156,8 @@ const App = (function(){
   const KEY = g => "mg_st_" + g;
   const subs = {};
   function readSt(g){ try{ const s = localStorage.getItem(KEY(g)); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
-  async function getState(g){ const s = readSt(g); return s ? { version: s.v, state: s.s } : null; }
-  async function update(g, fn){
+  async function getLocal(g){ const s = readSt(g); return s ? { version: s.v, state: s.s } : null; }
+  async function updLocal(g, fn){
     const cur = readSt(g);
     const ns = fn(clone(cur ? cur.s : null));
     if(ns === undefined) return null;
@@ -168,6 +168,128 @@ const App = (function(){
     return ns;
   }
   function onState(g, h){ (subs[g] = subs[g] || []).push(h); return () => { subs[g] = subs[g].filter(x => x !== h); }; }
+
+  /* ---------- 兩個人一起玩：房間（兩支手機直接連，見 net.js） ----------
+     雙人遊戲的共用存檔：開房間的人（房主）的手機為準。
+     對方要改存檔時，先在自己手機算好新的樣子，連同「我是根據第幾版改的」一起傳給房主；
+     版本對得上房主才收下（跟小窩伺服器的做法一樣），對不上就拿最新的再算一次。 */
+  const SHARED = new Set(["gomoku","chess","banqi","battleship","bingo","draw","pool","typing"]);
+  const isShared = k => SHARED.has(String(k).replace(/^rq_/, ""));
+  let mate = null;                  /* 對方：{ user_id, name, cat } */
+  let room = { st: {} };            /* 共用存檔 { key: { v, s } } */
+  let pairKey = "";                 /* 房主存檔用：兩個人的 id */
+  const presSubs = [], bcSubs = [], memSubs = [];
+  const waits = {}; let rid = 0;
+  const live = () => !!(mate && NET.open);
+  const roomSave = () => { if(NET.role !== "host" || !pairKey) return; try{ localStorage.setItem("mg_room_" + pairKey, JSON.stringify(room.st)); }catch(e){} };
+  const emit = k => { const c = room.st[k]; (subs[k] || []).forEach(h => { try{ h(c ? clone(c.s) : null); }catch(e){ console.error(e); } }); };
+  const firePres = () => { presSubs.slice().forEach(h => { try{ h(); }catch(e){} }); memSubs.slice().forEach(h => { try{ h(); }catch(e){} }); };
+
+  async function sGet(k){
+    if(!isShared(k) || !live()) return getLocal(k);
+    const c = room.st[k]; return c ? { version: c.v, state: clone(c.s) } : null;
+  }
+  async function sUpdate(k, fn){
+    if(!isShared(k) || !live()) return updLocal(k, fn);
+    for(let i = 0; i < 6; i++){
+      const cur = room.st[k], ns = fn(clone(cur ? cur.s : null));
+      if(ns === undefined) return null;
+      if(NET.role === "host"){
+        room.st[k] = { v: (cur ? cur.v : 0) + 1, s: clone(ns) }; roomSave(); emit(k);
+        NET.send({ t: "st", k, v: room.st[k].v, s: ns }); return ns;
+      }
+      const id = ++rid, base = cur ? cur.v : 0;
+      const r = await new Promise(res => { waits[id] = res; NET.send({ t: "cas", id, k, base, s: ns }); setTimeout(() => { if(waits[id]){ delete waits[id]; res(null); } }, 8000); });
+      if(!r){ toast("連線不太穩，沒有送出去，再試一次"); return null; }
+      if(r.ok){ room.st[k] = { v: r.v, s: clone(ns) }; emit(k); return ns; }
+      room.st[k] = r.v ? { v: r.v, s: r.s } : undefined; if(!r.v) delete room.st[k]; emit(k);
+    }
+    toast("同步失敗，請再試一次"); return null;
+  }
+  function onMsg(m){
+    if(!m || typeof m !== "object") return;
+    if(m.t === "hi"){
+      const was = mate && mate.user_id;
+      mate = { user_id: String(m.uid || "").slice(0, 64), name: String(m.name || "朋友").slice(0, 12), cat: Pix.COLORS.includes(m.cat) ? m.cat : "white" };
+      if(NET.role === "host"){
+        pairKey = [me.uid, mate.user_id].sort().join("_").replace(/[^\w-]/g, "").slice(0, 80);
+        let saved = null; try{ saved = JSON.parse(localStorage.getItem("mg_room_" + pairKey) || "null"); }catch(e){}
+        if(was !== mate.user_id) room.st = saved && typeof saved === "object" ? saved : {};
+        NET.send({ t: "all", st: room.st });
+      }
+      if(was !== mate.user_id){ SFX.join(); toast(`${sprite(mate.cat, "wave")}<span>跟 <b>${esc(mate.name)}</b> 連上了！</span>`, 3500); }
+      firePres(); refreshRoomUi();
+    } else if(m.t === "all" && NET.role === "guest"){
+      room.st = m.st && typeof m.st === "object" ? m.st : {}; Object.keys(subs).forEach(k => { if(isShared(k)) emit(k); });
+    } else if(m.t === "st"){
+      room.st[m.k] = { v: m.v, s: m.s }; emit(m.k);
+    } else if(m.t === "cas" && NET.role === "host"){
+      const cur = room.st[m.k];
+      if((cur ? cur.v : 0) === m.base){ room.st[m.k] = { v: m.base + 1, s: m.s }; roomSave(); emit(m.k); NET.send({ t: "casr", id: m.id, ok: true, v: m.base + 1 }); }
+      else NET.send({ t: "casr", id: m.id, ok: false, v: cur ? cur.v : 0, s: cur ? cur.s : null });
+    } else if(m.t === "casr"){
+      const w = waits[m.id]; if(w){ delete waits[m.id]; w(m); }
+    } else if(m.t === "bye"){
+      byeFrom = true;
+    } else if(m.t === "bc"){
+      bcSubs.slice().forEach(h => { try{ h(m.p); }catch(e){ console.error(e); } });
+    } else if(m.t === "nav"){
+      const g = games.find(x => x.id === m.g); if(!g || !mate) return;
+      if(curGame && curGame.id === g.id) return;
+      invite(`${sprite(mate.cat, "wave")}<span><b>${esc(mate.name)}</b> 打開了「${esc(g.name)}」</span>`, () => go("game/" + g.id));
+    }
+  }
+  /* 對方開了遊戲：跳一個小條，按「一起玩」就過去 */
+  function invite(html, ok){
+    let b = $("invBar"); if(b) b.remove();
+    b = document.createElement("div"); b.id = "invBar"; b.className = "rqBar";
+    b.innerHTML = `<div class="rqTxt">${html}</div><div class="rqBtns"><button class="yes" data-k="y">一起玩</button><button class="no" data-k="n">等等</button></div>`;
+    document.body.appendChild(b); SFX.paw && SFX.paw(2);
+    b.querySelector('[data-k="y"]').addEventListener("click", () => { SFX.tap(); b.remove(); ok(); });
+    b.querySelector('[data-k="n"]').addEventListener("click", () => { SFX.tap(); b.remove(); });
+    setTimeout(() => b.remove(), 12000);
+  }
+
+  /* 連線狀態 */
+  let netUi = { st: "off", code: "", err: "" };   /* off / hosting / joining / on / lost */
+  let rejoinT = 0, rejoinN = 0, byeFrom = false;
+  function netEvent(type, data){
+    if(type === "code"){ netUi = { st: "hosting", code: data, err: "" }; saveRoom(); refreshRoomUi(); }
+    else if(type === "open"){ rejoinN = 0; byeFrom = false; netUi.st = "on"; NET.send({ t: "hi", uid: me.uid, name: me.name, cat: me.cat }); saveRoom(); refreshRoomUi(); }
+    else if(type === "msg") onMsg(data);
+    else if(type === "close"){
+      const had = mate; Object.keys(waits).forEach(id => { waits[id](null); delete waits[id]; });
+      firePres();
+      if(NET.role === "host"){ netUi.st = "hosting"; if(had) toast(byeFrom ? `${esc(had.name)} 離開房間了` : `${esc(had.name)} 斷線了，等 ta 重新連回來…`, 4000); if(byeFrom) mate = null; byeFrom = false; }
+      else if(byeFrom){ leaveRoom(); toast("朋友把房間關掉了", 3500); return; }
+      else { netUi.st = "lost"; if(had) toast("斷線了，正在重新連線…", 3000); retry(); }
+      refreshRoomUi();
+    } else if(type === "error"){
+      if(NET.role === "guest" && rejoinN > 0 && rejoinN < 6){ retry(); return; }
+      netUi = { st: "off", code: netUi.code, err: data }; mate = null; firePres(); saveRoom(true); refreshRoomUi();
+    }
+  }
+  function retry(){ clearTimeout(rejoinT); rejoinN++; rejoinT = setTimeout(() => { if(netUi.st === "lost" || netUi.st === "joining") NET.join(netUi.code, netEvent); }, Math.min(8000, 1500 * rejoinN)); }
+  function saveRoom(clear){ try{ if(clear) sessionStorage.removeItem("mg_room"); else sessionStorage.setItem("mg_room", JSON.stringify({ r: NET.role, c: netUi.code })); }catch(e){} }
+  function openRoom(){ mate = null; room.st = {}; netUi = { st: "opening", code: "", err: "" }; refreshRoomUi(); NET.host(netEvent); }
+  function joinRoom(code){ mate = null; room.st = {}; rejoinN = 0; netUi = { st: "joining", code: String(code || "").toUpperCase(), err: "" }; refreshRoomUi(); NET.join(code, netEvent); }
+  function leaveRoom(){ clearTimeout(rejoinT); NET.send({ t: "bye" }); NET.leave(); mate = null; room.st = {}; netUi = { st: "off", code: "", err: "" }; saveRoom(true); firePres(); refreshRoomUi(); }
+  /* 重新整理頁面時自動回到房間 */
+  function resumeRoom(){ let r = null; try{ r = JSON.parse(sessionStorage.getItem("mg_room") || "null"); }catch(e){}
+    if(!r || !r.c) return;
+    if(r.r === "host"){ netUi = { st: "opening", code: r.c, err: "" }; NET.host(netEvent, r.c); }
+    else if(r.r === "guest") joinRoom(r.c); }
+  let roomUiHook = () => {};
+  function refreshRoomUi(){ roomUiHook(); netBadge(); }
+  /* 右上角的小牌子：在遊戲裡也看得到有沒有連著 */
+  function netBadge(){
+    let b = $("netB"); const on = netUi.st !== "off";
+    if(!on){ if(b) b.remove(); return; }
+    if(!b){ b = document.createElement("button"); b.id = "netB"; b.className = "netB"; b.addEventListener("click", () => { SFX.tap(); go("home"); }); document.body.appendChild(b); }
+    const ok = live();
+    b.className = "netB" + (ok ? " on" : "");
+    b.innerHTML = ok ? `<span class="nbC">${sprite(mate.cat, "happy")}</span><span>${esc(mate.name)}</span>` : `<i></i><span>${netUi.st === "hosting" ? "等朋友加入" : "連線中…"}</span>`;
+  }
 
   /* ---------- 喵喵鍵盤（ime.js）：設定從小窩抄來，拿掉背景照片和游標 ---------- */
   const KB_THEMES = [["strawberry","草莓牛奶","#fff0f3","#f28ba3"],["milktea","奶茶","#f3e6d8","#b98560"],["mint","薄荷","#e6f5ee","#6cc49d"],["lavender","薰衣草","#f0ecfb","#a58be8"],["night","夜空","#2e3150","#ffc94d"],
@@ -207,25 +329,139 @@ const App = (function(){
   const keyboard = (host, o) => typeof IME !== "undefined" ? IME.mount(host, Object.assign({ dictUrl:"zhuyin.txt", prefs: kbPrefs, settings: kbQuickSettings, haptic: ()=>{ if(store.get("mw_kbvib")!=="0") haptic(); }, anim: ()=>store.get("mw_anim")||"jelly", art: kbArt(), phrases: [], kaomoji: null, mascot: sprite(me.cat||"orange","loaf"),
     fx: (k)=>SFX.kb(k) }, o)) : null;
 
-  /* ---------- 給遊戲用的 ctx（小窩那邊的連線功能都變成「什麼都不做」） ---------- */
+  /* ---------- 給遊戲用的 ctx（跟小窩的一樣，連線的部分換成兩支手機直接連） ---------- */
   const noop = () => {};
+  const partner = () => live() ? mate : null;
+  const nameOf = u => u === me.uid ? (me.name || "我") : (mate && u === mate.user_id ? mate.name : "朋友");
+  const catOf = u => u === me.uid ? (me.cat || "orange") : (mate && u === mate.user_id ? mate.cat : "white");
   const ctx = {
-    get me(){ return me }, partner: () => null, isOnline: () => false, isBusy: () => false,
-    nameOf: () => me.name, catOf: () => me.cat, players: () => [me.uid],
+    get me(){ return me }, partner, isOnline: u => !!(live() && mate && u === mate.user_id), isBusy: () => false,
+    nameOf, catOf, players: () => (live() ? [me.uid, mate.user_id] : [me.uid]).sort(),
     sprite, icon, SFX, burst, toast, floatSvg, esc, keyboard,
-    getState, update, onState, rawGetState: getState, rawOnState: onState,
+    getState: sGet, update: sUpdate, onState, rawGetState: sGet, rawOnState: onState,
     notifyPartner: async () => {}, say: async () => false,
     rpc: async () => null,                       /* 排行榜要伺服器，先不做 */
-    broadcast: noop, onBroadcast: () => noop, lvPlay: noop,
-    mode: () => "solo", pw: () => "你", isAdmin: () => false, testAll: () => false,
+    broadcast: p => { if(live()) NET.send({ t: "bc", p: Object.assign({ from: me.uid }, p) }); },
+    onBroadcast: h => { bcSubs.push(h); return () => { const i = bcSubs.indexOf(h); if(i >= 0) bcSubs.splice(i, 1); }; },
+    onPresence: h => { presSubs.push(h); return () => { const i = presSubs.indexOf(h); if(i >= 0) presSubs.splice(i, 1); }; },
+    onMembers: h => { memSubs.push(h); return () => { const i = memSubs.indexOf(h); if(i >= 0) memSubs.splice(i, 1); }; },
+    lvPlay: noop,
+    mode: () => "bestie", pw: () => "朋友", isAdmin: () => false, testAll: () => false,
     back: () => go("home")
   };
+
+  /* ---- 重新開一局要兩個人都同意（從小窩抄來） ---- */
+  const RS = {};
+  ctx.restartable = (id, o) => {
+    const r = RS[id] = Object.assign({ seen: "" }, o);
+    r.un = onState("rq_" + id, st => rqPaint(id, st));
+    sGet("rq_" + id).then(c => rqPaint(id, c ? c.state : null)).catch(()=>{});
+    return () => { if(RS[id] === r){ r.un && r.un(); delete RS[id]; rqBar(null); } };
+  };
+  ctx.askRestart = async id => {
+    const o = RS[id]; if(!o) return; const p = partner();
+    if(o.done() || !p){ await o.run(); return; }
+    const cur = await sGet("rq_" + id).catch(()=>null), rq = cur && cur.state;
+    if(rq && rq.st === "ask" && Date.now() - rq.at < 864e5){
+      if(rq.by === me.uid){ toast(`還在等 ${esc(p.name)} 同意喔～`); return; }
+      return rqAnswer(id, true);
+    }
+    await sUpdate("rq_" + id, () => ({ st:"ask", by: me.uid, at: Date.now() }));
+    toast(`已經問 ${esc(p.name)} 了，ta 同意就會重新開始`);
+  };
+  async function rqAnswer(id, yes){
+    const o = RS[id]; if(!o) return;
+    const ns = await sUpdate("rq_" + id, st => (!st || st.st !== "ask") ? undefined : { st: yes ? "ok" : "no", by: st.by, at: st.at, ans: me.uid, t: Date.now() });
+    if(!ns) return;
+    if(yes){ SFX.select(); await o.run(); toast("重新開始囉！"); } else toast("好，繼續玩這局～");
+  }
+  function rqPaint(id, rq){
+    const o = RS[id]; if(!o) return;
+    const key = rq ? rq.st + rq.at : "";
+    if(!rq || Date.now() - rq.at > 864e5 || (rq.st === "ask" && o.done() && rq.by !== me.uid)){ rqBar(null); return; }
+    if(rq.st === "ask"){
+      if(rq.by === me.uid) rqBar(id, `等 ${esc(mate ? mate.name : "朋友")} 同意重新開始…`, [["取消", "cancel"]]);
+      else rqBar(id, `${sprite(catOf(rq.by), "wave")}<span><b>${esc(nameOf(rq.by))}</b> 想重新開一局，同意嗎？</span>`, [["同意", "yes"], ["繼續玩", "no"]]);
+    } else {
+      rqBar(null);
+      if(rq.by === me.uid && o.seen !== key && Date.now() - (rq.t||0) < 6e4){
+        toast(rq.st === "ok" ? `${esc(nameOf(rq.ans))} 同意了，重新開始囉！` : `${esc(nameOf(rq.ans))} 想先把這局玩完喔～`);
+      }
+    }
+    o.seen = key;
+  }
+  function rqBar(id, html, btns){
+    let b = $("rqBar"); if(!id){ if(b) b.remove(); return; }
+    if(!b){ b = document.createElement("div"); b.id = "rqBar"; b.className = "rqBar"; document.body.appendChild(b); }
+    b.innerHTML = `<div class="rqTxt">${html}</div><div class="rqBtns">${btns.map(([t,k])=>`<button data-k="${k}" class="${k}">${t}</button>`).join("")}</div>`;
+    b.querySelectorAll("button").forEach(x => x.addEventListener("click", async () => { SFX.tap(); const k = x.dataset.k;
+      if(k === "cancel"){ await sUpdate("rq_" + id, st => st && st.st === "ask" && st.by === me.uid ? { st:"cancel", by: st.by, at: st.at, t: Date.now() } : undefined); rqBar(null); }
+      else rqAnswer(id, k === "yes"); }));
+  }
+
+  /* ---- 打字框＋下面停靠的喵喵鍵盤（你畫我猜用，從小窩抄來） ---- */
+  function caretField(input, max){
+    if(input._cf) return input._cf;
+    input.setAttribute("inputmode", "none"); input.setAttribute("autocomplete", "off"); input.setAttribute("autocorrect", "off"); input.setAttribute("spellcheck", "false");
+    if(max) input.maxLength = max;
+    const caret = () => { const n = input.value.length; let a = input.selectionStart, b = input.selectionEnd; if(a==null || (document.activeElement!==input && !input._touched)) a = b = n; return [Math.min(a,n), Math.min(b,n)]; };
+    const keep = () => { if(document.activeElement!==input){ try{ input.focus({ preventScroll:true }); }catch(e){} } };
+    const fire = () => input.dispatchEvent(new Event("input", { bubbles:true }));
+    input.addEventListener("pointerdown", ()=>{ input._touched = true; });
+    input.classList.add("nativeCaret");
+    const fld = {
+      el: input,
+      get value(){ return input.value; },
+      set value(v){ input.value = v; input._touched = false; },
+      before(){ return input.value.slice(0, caret()[0]); },
+      insert(t){ const [a,b] = caret(); if(max){ const room = max - (input.value.length - (b-a)); if(room <= 0) return; t = [...t].slice(0, room).join(""); } input.setRangeText(t, a, b, "end"); keep(); fire(); },
+      del(){ const [a,b] = caret(); if(a!==b){ input.setRangeText("", a, b, "end"); keep(); fire(); return; } if(a===0) return;
+        const last = [...input.value.slice(0, a)].pop() || ""; input.setRangeText("", a - last.length, a, "end"); keep(); fire(); },
+      focus: keep,
+    };
+    input._cf = fld; return fld;
+  }
+  let dock = null;
+  function dockKeyboard(fld, o){
+    o = o || {};
+    const wrap = fld.el.parentElement; if(wrap && getComputedStyle(wrap).position === "static") wrap.style.position = "relative";
+    let swap = null;
+    const sysMode = () => store.get("mw_sysKb") === "1";
+    const showSwap = on => { if(on && !swap){ swap = document.createElement("button"); swap.type = "button"; swap.className = "kbSwap"; swap.title = "換回喵喵鍵盤"; swap.innerHTML = icon("keys");
+        swap.addEventListener("click", e => { e.preventDefault(); store.set("mw_sysKb", "0"); fld.el.setAttribute("inputmode", "none"); fld.el.blur(); showSwap(false); open(); }); wrap.appendChild(swap); }
+      if(!on && swap){ swap.remove(); swap = null; } };
+    const applyMode = () => { if(sysMode()){ fld.el.removeAttribute("inputmode"); showSwap(true); } else { fld.el.setAttribute("inputmode", "none"); showSwap(false); } };
+    function close(){ if(dock && dock.fld === fld){ dock.host.remove(); dock = null; document.body.classList.remove("dockKb"); document.body.style.removeProperty("--dockH"); if(o.onClose) o.onClose(); } }
+    function open(){
+      if(sysMode()){ applyMode(); return; }
+      if(dock && dock.fld === fld) { fld.focus(); return; }
+      if(dock) dock.close();
+      const host = document.createElement("div"); host.className = "dockKbHost"; document.body.appendChild(host);
+      const kb = IME.mount(host, { dictUrl:"zhuyin.txt", prefs: kbPrefs, settings: kbQuickSettings, haptic: ()=>{ if(store.get("mw_kbvib")!=="0") haptic(); }, textBefore: ()=>fld.before(), field: ()=>fld.el, mascot: sprite(me.cat||"orange","loaf"),
+        anim: ()=>store.get("mw_anim")||"jelly", art: kbArt(), phrases: o.phrases || [], kaomoji: null, enterLabel: o.enterLabel || "完成", startMode: o.startMode, startCaps: o.startCaps,
+        commit: t => fld.insert(t), backspace: () => fld.del(), send: () => { if(o.onEnter) o.onEnter(); else close(); },
+        hide: () => close(), toSys: () => { store.set("mw_sysKb", "1"); close(); applyMode(); try{ fld.el.focus(); }catch(e){} toast("換成手機鍵盤了，想換回來按框框旁邊的鍵盤圖示"); },
+        fx: (k) => SFX.kb(k) });
+      dock = { host, kb, fld, close };
+      const watch = setInterval(() => { if(!dock || dock.fld !== fld){ clearInterval(watch); return; } if(!fld.el.isConnected){ clearInterval(watch); close(); } }, 400);
+      document.body.classList.add("dockKb");
+      requestAnimationFrame(() => { document.body.style.setProperty("--dockH", host.offsetHeight + "px"); fld.focus();
+        const room = window.innerHeight - host.offsetHeight - 16, par = fld.el.parentElement;
+        const tgt = par && par !== document.body && par.querySelector("button") && par.getBoundingClientRect().height <= room ? par : fld.el;
+        const r = tgt.getBoundingClientRect(), top = window.innerHeight - host.offsetHeight; if(r.bottom > top - 8) window.scrollBy({ top: Math.min(r.bottom - top + 16, Math.max(0, r.top - 8)), behavior: "smooth" }); });
+    }
+    applyMode();
+    fld.el.addEventListener("click", () => { if(!sysMode()) open(); });
+    fld.el.addEventListener("keydown", e => { if(sysMode() && e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && o.onEnter){ e.preventDefault(); o.onEnter(); } });
+    return { open, close, composing: () => !!(dock && dock.fld === fld && dock.kb.composing()), flush: () => { if(dock && dock.fld === fld) dock.kb.flush(); }, isOpen: () => !!(dock && dock.fld === fld) };
+  }
+  ctx.caretField = caretField; ctx.dockKeyboard = dockKeyboard;
 
   function registerGame(g){ games.push(g); }
 
   /* ---------- 畫面 ---------- */
   function go(r){ if(location.hash !== "#" + r) location.hash = r; else render(); }
-  function leaveGame(){ if(curGame && curGame.unmount){ try{ curGame.unmount(); }catch(e){ console.error(e); } } curGame = null; }
+  function leaveGame(){ if(dock) dock.close(); const ib = $("invBar"); if(ib) ib.remove(); if(curGame && curGame.unmount){ try{ curGame.unmount(); }catch(e){ console.error(e); } } curGame = null; }
 
   function cardArt(g){
     if(typeof g.art === "function"){ try{ return g.art(); }catch(e){} }
@@ -234,24 +470,70 @@ const App = (function(){
     return sprite(me.cat, "happy");
   }
 
+  const PAIR = new Set(["gomoku","chess","banqi","battleship","bingo","draw","pool"]);
+  const card = g => { const pair = PAIR.has(g.id), lock = pair && !live();
+    return `<button class="gcard${lock ? " lock" : ""}" data-g="${esc(g.id)}"><span class="gi">${cardArt(g)}</span><span class="gn">${esc(g.name)}</span><span class="gd">${esc(g.desc || "")}</span>${lock ? `<span class="gLock">${icon("lock")}先連線</span>` : ""}</button>`; };
+
+  function roomHtml(){
+    const st = netUi.st, codeBig = c => `<div class="rmCode">${[...c].map(x => `<b>${esc(x)}</b>`).join("")}</div>`;
+    if(st === "on" && live()) return `<div class="rmOn"><div class="rmPair"><span>${sprite(me.cat, "happy")}<em>${esc(me.name)}</em></span><i>${icon("heart")}</i><span>${sprite(mate.cat, "happy")}<em>${esc(mate.name)}</em></span></div>
+      <p class="rmMsg">連上了！選一個下面的雙人遊戲一起玩吧</p><button class="btn sub" id="rmLeave">離開房間</button></div>`;
+    if(st === "hosting" || st === "opening") return `<div class="rmWait">${st === "opening" ? `<p class="rmMsg">正在開房間…</p>` : `<p class="rmMsg">把房間碼傳給朋友：</p>${codeBig(netUi.code)}
+      <button class="btn mint" id="rmShare">${icon("mail")}<span>傳給朋友</span></button><p class="rmTip">朋友打開這個網站，按「加入房間」輸入房間碼就可以了</p>`}
+      <div class="rmWaitCat">${sprite(me.cat, "sleep")}<span>等朋友加入中…</span></div><button class="btn sub" id="rmLeave">取消</button></div>`;
+    if(st === "joining" || st === "lost") return `<div class="rmWait"><p class="rmMsg">${st === "lost" ? "斷線了，正在重新連線…" : "正在連到房間"}</p>${codeBig(netUi.code)}<div class="rmWaitCat">${sprite(me.cat, "normal")}<span>連線中…</span></div><button class="btn sub" id="rmLeave">取消</button></div>`;
+    return `<div class="rmOff">
+      <div class="rmMe"><span class="rmMeCat">${sprite(me.cat, "happy")}</span><label>我的名字<input id="rmName" maxlength="8" value="${esc(me.name)}" placeholder="我"></label></div>
+      <div class="rmCats">${Pix.COLORS.map(c => `<button data-cat="${c}" class="${c === me.cat ? "on" : ""}" aria-label="${esc(Pix.CNAME && Pix.CNAME[c] || c)}">${sprite(c, "happy")}</button>`).join("")}</div>
+      ${netUi.err ? `<p class="rmErr">${esc(netUi.err)}</p>` : ""}
+      <div class="rmBtns"><button class="btn" id="rmHost">開房間</button><button class="btn mint" id="rmJoinB">加入房間</button></div>
+      <div class="rmJoin hidden" id="rmJoinBox"><input id="rmCode" maxlength="5" placeholder="輸入 5 個字的房間碼" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="rmGo">加入</button></div>
+      <p class="rmTip">兩支手機直接連，不用登入。一個人開房間，另一個人輸入房間碼。</p></div>`;
+  }
+  function bindRoom(box){
+    const q = s => box.querySelector(s);
+    if(q("#rmLeave")) q("#rmLeave").addEventListener("click", () => { SFX.tap(); leaveRoom(); });
+    if(q("#rmShare")) q("#rmShare").addEventListener("click", async () => { SFX.tap();
+      const url = location.origin + location.pathname, txt = `來喵喵小小窩一起玩！房間碼：${netUi.code}\n${url}`;
+      try{ if(navigator.share){ await navigator.share({ text: txt }); return; } }catch(e){ return; }
+      try{ await navigator.clipboard.writeText(txt); toast("複製好了，貼給朋友吧"); }catch(e){ toast("房間碼：" + esc(netUi.code)); } });
+    const nm = q("#rmName");
+    if(nm) nm.addEventListener("change", () => { me.name = nm.value.trim().slice(0, 8) || "我"; store.set("mg_name", me.name); });
+    box.querySelectorAll("[data-cat]").forEach(b => b.addEventListener("click", () => { SFX.tap(); me.cat = b.dataset.cat; store.set("mg_cat", me.cat); render(); }));
+    const saveName = () => { if(nm){ me.name = nm.value.trim().slice(0, 8) || "我"; store.set("mg_name", me.name); } };
+    if(q("#rmHost")) q("#rmHost").addEventListener("click", () => { SFX.select(); saveName(); openRoom(); });
+    if(q("#rmJoinB")) q("#rmJoinB").addEventListener("click", () => { SFX.tap(); saveName(); q("#rmJoinBox").classList.remove("hidden"); q("#rmCode").focus(); });
+    const go2 = () => { const c = q("#rmCode").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if(c.length !== 5){ toast("房間碼是 5 個字喔"); return; } SFX.select(); saveName(); joinRoom(c); };
+    if(q("#rmGo")) q("#rmGo").addEventListener("click", go2);
+    if(q("#rmCode")) q("#rmCode").addEventListener("keydown", e => { if(e.key === "Enter") go2(); });
+  }
+
   function viewHome(v){
-    const list = games.filter(g => !g.wip);
-    const cards = list.map(g => `<button class="gcard" data-g="${esc(g.id)}"><span class="gi">${cardArt(g)}</span><span class="gn">${esc(g.name)}</span><span class="gd">${esc(g.desc || "")}</span></button>`).join("");
-    const empty = list.length ? "" : [0,1,2,3].map(i => `<div class="gcard slot"><span class="gi">${icon(["dots","hourglass","gift","star"][i])}</span><span class="gn">空位</span><span class="gd">遊戲準備中</span></div>`).join("");
+    const list = games.filter(g => !g.wip), solo = list.filter(g => !PAIR.has(g.id)), duo = list.filter(g => PAIR.has(g.id));
     v.innerHTML = `
       <section class="box hero">
         <div class="heroCats"><span class="hc bob">${sprite("calico","happy")}</span><span class="hc big bob2">${sprite(me.cat,"wave")}</span><span class="hc bob">${sprite("white","happy")}</span></div>
         <h1 class="heroT">${esc(SITE)}</h1>
         <p class="heroS">喵喵小窩人太多、暫時擠不進去嗎？<br>先來這裡玩小遊戲吧！不用登入喔</p>
       </section>
-      <div class="secT">${icon("play")}<span>遊戲</span></div>
-      <div class="games">${cards}${empty}</div>
+      <div class="secT">${icon("play")}<span>一個人玩</span></div>
+      <div class="games">${solo.map(card).join("")}</div>
+      <div class="secT">${icon("heart")}<span>兩個人一起玩</span></div>
+      <section class="box room" id="roomBox">${roomHtml()}</section>
+      <div class="games">${duo.map(card).join("")}</div>
       <div class="foot">
         <button class="btn sub" id="bSnd">${icon(SFX.on ? "note" : "pause")}<span>音效：${SFX.on ? "開" : "關"}</span></button>
         <a class="btn sub" href="about.html">${icon("memo")}<span>網站聲明</span></a>
       </div>`;
-    v.querySelectorAll("[data-g]").forEach(b => b.addEventListener("click", () => { SFX.tap(); go("game/" + b.dataset.g); }));
+    v.querySelectorAll("[data-g]").forEach(b => b.addEventListener("click", () => {
+      if(PAIR.has(b.dataset.g) && !live()){ SFX.tap(); toast("要先跟朋友連線才能玩喔"); $("roomBox").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+      SFX.tap(); go("game/" + b.dataset.g); }));
     $("bSnd").addEventListener("click", () => { SFX.toggle(); render(); });
+    bindRoom($("roomBox"));
+    let last = netUi.st + live();
+    roomUiHook = () => { const box = $("roomBox"); if(!box) return; const k = netUi.st + live(); if(k === last && netUi.st !== "off") return; last = k;
+      if(document.activeElement && box.contains(document.activeElement) && netUi.st === "off" && !netUi.err) return;
+      render(); };
   }
 
   function viewGame(v, id){
@@ -259,7 +541,8 @@ const App = (function(){
     if(!g){ go("home"); return; }
     v.innerHTML = `<div class="gtop"><button class="btn sub" id="bBack">◀ 回大廳</button><span class="gname">${esc(g.name)}</span></div><div id="gArea"></div>`;
     $("bBack").addEventListener("click", () => { SFX.tap(); go("home"); });
-    curGame = g;
+    curGame = g; roomUiHook = () => {};
+    if(PAIR.has(g.id) && live()) NET.send({ t: "nav", g: g.id });
     try{ g.mount($("gArea"), ctx); }catch(e){ console.error(e); $("gArea").innerHTML = `<div class="box pad">這個遊戲出了點問題，請回大廳再試一次</div>`; }
   }
 
@@ -273,7 +556,8 @@ const App = (function(){
   }
 
   function start(){
-    applyKb(); setupHaptic();
+    applyKb(); setupHaptic(); resumeRoom();
+    window.addEventListener("pagehide", () => { if(NET.open) NET.send({ t: "bye" }); });
     window.addEventListener("hashchange", render);
     render();
     if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

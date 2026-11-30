@@ -202,7 +202,7 @@ App.registerGame({
   solo: true,
   added: "2026-11-29",
   name: "喵喵打字",
-  desc: "注音打字練習、一分鐘挑戰",
+  desc: "注音打字練習、一分鐘挑戰，也能跟朋友比賽",
   icon: () => Pix.icon("chat"),
   mount(el, ctx){
     const { esc, SFX } = ctx;
@@ -259,7 +259,10 @@ App.registerGame({
         ${langSw(lang, "data-l")}
         <div class="tyMenu">
           ${cap("一分鐘挑戰", { cls: "pink big", attr: 'id="tyOne"', sub: "看看一分鐘打幾個字", hk: "Enter ⏎" })}
-          ${cap("我的紀錄", { cls: "mint", attr: 'id="tyRank"', sub: "最快紀錄和最近 10 次", hk: "L" })}
+          <div class="tyRow2">
+            ${cap(canRace ? "跟 " + esc(P.name) + " 比" : "比賽", { cls: "mint", attr: 'id="tyRace"', sub: canRace ? "誰的小貓先到終點" : "先在大廳跟朋友連線", dis: !canRace, hk: "R" })}
+            ${cap("我的紀錄", { cls: "cream", attr: 'id="tyRank"', sub: "最近 10 次", hk: "L" })}
+          </div>
           ${cap("練習打字・鍵盤設定", { cls: "cream sm", attr: 'id="tyKbSet"', hk: "K" })}
         </div>
         <div class="tyFoot">${lang === "zh" ? "標點不用打・打錯的字要刪掉改對" : "全部小寫・空白也要打"}<label class="tyHintSw"><input type="checkbox" id="tyHintC" data-nokb ${hint ? "checked" : ""}> 注音提示</label></div>
@@ -267,10 +270,12 @@ App.registerGame({
       el.querySelectorAll("[data-l]").forEach(b => b.addEventListener("click", () => { SFX.tap(); lang = b.dataset.l; keep(); lobby(); }));
       el.querySelector("#tyOne").addEventListener("click", () => { SFX.tap(); oneMin(); });
       el.querySelector("#tyHintC").addEventListener("change", e => { hint = e.target.checked; keep(); });
+      const rb = el.querySelector("#tyRace"); if(rb && canRace) rb.addEventListener("click", () => { SFX.tap(); race(); });
       el.querySelector("#tyRank").addEventListener("click", () => { SFX.tap(); rankLang = lang; rankDev = dev; rank(); });
       el.querySelector("#tyKbSet").addEventListener("click", () => { SFX.tap(); kbSetup(lobby, true); });
       setKeys(e => { const k = e.key.toLowerCase(); if(k === "k"){ kbSetup(lobby, true); return; }
         if(k === "enter"){ e.preventDefault(); el.querySelector("#tyOne").click(); }
+        else if(k === "r" && canRace) el.querySelector("#tyRace").click();
         else if(k === "l") el.querySelector("#tyRank").click();
         else if(k === "tab" || k === "arrowleft" || k === "arrowright"){ e.preventDefault(); lang = lang === "zh" ? "en" : "zh"; keep(); SFX.tap(); lobby(); } });
     }

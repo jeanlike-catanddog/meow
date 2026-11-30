@@ -74,3 +74,45 @@ body{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
 .gtop{margin-bottom:2px}
 #gArea{display:flex;flex-direction:column;gap:12px}
 
+
+/* ---------- 兩個人一起玩：房間 ---------- */
+.room{padding:14px 12px;text-align:center}
+.rmMsg{margin:0 0 8px;font-size:15px}
+.rmTip{margin:8px 0 0;font-size:12px;color:var(--muted);line-height:1.6}
+.rmErr{margin:4px 0 8px;font-size:13px;color:#d0506a;line-height:1.5}
+.rmMe{display:flex;align-items:center;gap:8px;justify-content:center}
+.rmMe .rmMeCat svg{width:56px;height:56px;display:block}
+.rmMe label{display:flex;flex-direction:column;align-items:flex-start;font-size:12px;color:var(--muted);gap:2px}
+.rmMe input,.rmJoin input{font-size:17px;padding:6px 8px;border:3px solid var(--line);background:var(--card);width:150px;outline:none;border-radius:0;user-select:text;-webkit-user-select:text}
+.rmCats{display:flex;justify-content:center;gap:4px;margin:8px 0}
+.rmCats button{border:3px solid #e3cfba;background:var(--card);padding:0;width:44px;height:44px}
+.rmCats button.on{border-color:var(--line);background:var(--pinkL);box-shadow:2px 2px 0 var(--shadow)}
+.rmCats svg{width:100%;height:100%;display:block}
+.rmBtns{display:flex;gap:10px;margin-top:4px}.rmBtns .btn{flex:1}
+.rmJoin{display:flex;gap:8px;margin-top:10px}.rmJoin input{flex:1;width:auto;text-align:center;letter-spacing:4px;text-transform:uppercase}.rmJoin .btn{width:auto}
+.rmCode{display:flex;justify-content:center;gap:6px;margin:4px 0 10px}
+.rmCode b{font-weight:400;font-size:30px;width:46px;height:54px;line-height:50px;border:3px solid var(--line);background:var(--card);box-shadow:3px 3px 0 var(--shadow);color:var(--pinkT)}
+.rmWait .btn{margin-top:6px}.rmWait #rmShare{display:flex;align-items:center;justify-content:center;gap:6px}.rmWait #rmShare svg{width:22px;height:22px}
+.rmWaitCat{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:13px;margin-top:8px}
+.rmWaitCat svg{width:44px;height:44px;animation:bob 1.4s steps(2) infinite}
+.rmPair{display:flex;justify-content:center;align-items:flex-end;gap:6px}
+.rmPair span{display:flex;flex-direction:column;align-items:center;font-size:14px}.rmPair span svg{width:72px;height:72px;display:block}
+.rmPair em{font-style:normal;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rmPair i svg{width:26px;height:26px;margin-bottom:34px;animation:bob 1.2s steps(2) infinite}
+.gcard{position:relative}
+.gcard.lock .gi,.gcard.lock .gn,.gcard.lock .gd{opacity:.55}
+.gLock{position:absolute;top:6px;right:6px;display:flex;align-items:center;gap:2px;font-size:11px;background:var(--paper);border:2px solid var(--line);padding:1px 5px 1px 3px}
+.gLock svg{width:14px;height:14px}
+.netB{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:50;display:flex;align-items:center;gap:4px;font:inherit;font-size:12px;color:var(--ink);background:var(--paper);border:2px solid var(--line);box-shadow:2px 2px 0 var(--shadow);padding:2px 8px 2px 4px;max-width:150px}
+.netB span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.netB .nbC svg{width:24px;height:24px;display:block}
+.netB i{width:10px;height:10px;background:#f6c45f;border:2px solid var(--line);animation:bob 1s steps(2) infinite}
+.netB.on{background:var(--mintL)}
+.rqBar{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translateX(-50%);z-index:336;width:min(400px,calc(calc(100vw / var(--z,1)) - 16px));background:var(--paper);border:3px solid var(--line);box-shadow:4px 4px 0 var(--shadow);padding:8px 10px;display:flex;align-items:center;gap:8px;animation:lkIn .2s}
+.rqTxt{flex:1;display:flex;align-items:center;gap:6px;font-size:14px;line-height:1.3}
+.rqTxt svg{width:38px;height:38px;flex:none}
+.rqTxt b{font-weight:400;color:var(--pinkT)}
+.rqBtns{display:flex;gap:6px;flex:none}
+.rqBtns button{font:inherit;font-size:13px;border:3px solid var(--line);background:var(--card);color:var(--ink);padding:5px 8px;box-shadow:2px 2px 0 var(--shadow)}
+.rqBtns button.yes{background:var(--pink);color:#fff}
+@keyframes lkIn{from{opacity:0}}

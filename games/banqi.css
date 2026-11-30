@@ -1,0 +1,182 @@
+.bq{display:flex;flex-direction:column;gap:8px;padding:10px}
+.bqPl{display:flex;align-items:center;gap:6px}
+.bqPl>i{font-style:normal;color:var(--muted);font-size:12px}
+.bqPl>div{flex:1;border:3px solid var(--line);background:var(--card);padding:4px 6px;display:flex;flex-direction:column;align-items:center;line-height:1.25;opacity:.75}
+.bqPl>div.on{opacity:1;background:var(--pinkL)}
+.bqPl b{font-weight:400}
+.bqPl span{font-size:12px;color:var(--muted)}
+.bqPl em{font-style:normal;font-size:12px;color:#e5486a}
+.bqPl>div.o span{color:#d9772b}
+.bqPl>div.b span{color:#3b3140}
+.bqSt{text-align:center;font-size:15px;min-height:20px}
+.bqSt b{font-weight:400;color:var(--pinkT);margin-right:6px}
+.bqBoard{display:grid;grid-template-columns:repeat(4,1fr);gap:0;background:#e9c08c;border:4px solid var(--line);box-shadow:4px 4px 0 var(--shadow);width:min(100%,calc((calc(100dvh / var(--z,1)) - 330px)/2));margin:0 auto;aspect-ratio:1/2;
+  background-image:linear-gradient(rgba(90,59,46,.35) 2px,transparent 2px),linear-gradient(90deg,rgba(90,59,46,.35) 2px,transparent 2px);background-size:25% 12.5%;min-width:220px}
+.bqC{border:0;background:none;padding:6%;display:flex;align-items:center;justify-content:center;position:relative;aspect-ratio:1/1}
+.bqC.sel{background:rgba(255,255,255,.55)}
+.bqC.go::after{content:"";position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(111,191,155,.9);border:2px solid var(--line)}
+.bqC.eat{background:rgba(229,72,106,.28)}
+.bqC.eat .bqP{animation:bqShake .5s infinite}
+.bqC.eat::before{content:"";position:absolute;inset:6%;border:3px dashed #e5486a;border-radius:50%}
+.bqC.last{background:rgba(255,224,138,.45)}
+.bqP{position:relative;width:100%;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}
+.bqP svg{display:block}
+.bqP.down svg{width:96%;height:auto;filter:drop-shadow(0 2px 0 rgba(90,59,46,.3))}
+.bqP.up .bqCat{width:100%;height:100%;display:block;filter:drop-shadow(0 2px 0 rgba(90,59,46,.3))}
+.bqP.up .bqCat svg{width:100%;height:100%}
+.bqP.up.k7 .bqCat{transform:scale(.82) translateY(10%)}
+.bqP.up b{position:absolute;right:-4%;bottom:-4%;width:46%;aspect-ratio:1/1;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:400;font-size:clamp(11px,calc(3.9vw / var(--z,1)),18px);line-height:1;box-shadow:1px 1px 0 rgba(90,59,46,.35)}
+.bqP.o b{background:#fff3e2;color:#d9481f}
+.bqP.b b{background:#3b3140;color:#fff}
+.bqHat{position:absolute;left:28%;top:-14%;width:44%;animation:bqBob 1.6s steps(2) infinite}
+.bqHat svg{width:100%;height:auto}
+.bqFire{position:absolute;left:-2%;top:-6%;width:32%;animation:beat 1s steps(2) infinite}
+.bqFire svg{width:100%;height:auto}
+.bqP.flip{animation:bqFlip .45s ease-out}
+.bqP.pop{animation:bqPop .4s ease-out}
+.bqC.sel .bqP.up .bqCat{animation:bob .5s steps(2) infinite}
+.bqTok{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);font-size:12px}
+.bqTok.o{background:#fff3e2;color:#d9481f}
+.bqTok.b{background:#3b3140;color:#fff}
+.bqDead{display:flex;flex-wrap:wrap;align-items:center;gap:3px;min-height:26px;font-size:12px;color:var(--muted)}
+.bqHelp{font-size:13px}
+.bqHelp summary{cursor:pointer;text-align:center}
+.bqRank{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.bqRank>div{display:flex;flex-direction:column;align-items:center;gap:2px}
+.bqRank .bqP{width:40px;display:inline-flex;margin:0 1px}
+.bqRank>div{flex-direction:row;flex-wrap:wrap;justify-content:center}
+.bqHelp p{margin:4px 0;line-height:1.6}
+.bqHelp b{font-weight:400;color:var(--pinkT)}
+.ga .bqArt{display:grid;grid-template-columns:repeat(3,1fr);gap:4%;align-content:center}
+.ga .bqArt .bqP b{font-size:11px;border-width:1px}
+.bqC,.bqRank>div,.ga .bqArt{isolation:isolate}
+body[data-theme="night"] :is(.loupe,
+  .ftHp i,
+  .ftEn i.on,
+  .cnTurn,
+  .bsGrid.enemy button:not(.hit):not(.miss):not(.sunk):active,
+  .bsGrid button.ship,
+  .bsGrid button.ship.sel,
+  .bsGrid button.hit,
+  .qdSun,
+  .qdBtn.wait,
+  .fsReel .bar,
+  .fsReel .zone,
+  .fsAct.wait,
+  .fsScore em,
+  .rnMenu,
+  .rnRec,
+  .rnX,
+  .envBack,
+  .pbBar i,
+  .pbBar i.mid,
+  .prRug,
+  .pcTag,
+  .alWho,
+  .avNav,
+  .drCv,
+  .pdIt.pend,
+  .bsGrid button.ship.hit,
+  .cpWho.fire,
+  .cpWho.water,
+  .cpLv button.done,
+  .cpMsg.bad,
+  .esLocks i.ok,
+  .esOpen,
+  .esRecipe,
+  .esSw button.on,
+  .esSky .f1,
+  .esSky .f3,
+  .ktOrd i,
+  .ktB.chop,
+  .btStage,
+  .btPart.on,
+  .tdTop .btn.ask,
+  .mnBoard,
+  .mnBoard .sq,
+  .mnBoard .sq.corner,
+  .mnBoard .sq.chance,
+  .mnBoard .sq.chest,
+  .mnBoard .sq.st,
+  .mnBoard .sq.tax,
+  .mnBoard .sq .own span,
+  .mnCard .card,
+  .mnCard .card.chance,
+  .mnCard .card.chest,
+  .mnCard .lastLog,
+  .mnSide .pl,
+  .mnSide .pl.on,
+  .mnSide .acts .msg,
+  .mnSide .acts .msg.neg,
+  .pCard .pcHead.other,
+  .mnLog,
+  .aRow,
+  .tChip,
+  .tChip.on,
+  .mnX,
+  .callName,
+  .callDuo .cMe>span,
+  .callDuo .cThem>span,
+  .callStatus .bubble,
+  .cBtn.end,
+  .cBtn.ok,
+  .cBtn.ok.alt,
+  .cBtn.off,
+  .callOv.video #cvLocal,
+  .callOv.video .callName.small,
+  .callOv.video .callStatus .timer,
+  .callMsg .cbk,
+  .callOv.mini,
+  .callOv.mini .mFace,
+  .callOv.mini .mB,
+  .callOv.mini .mB.off,
+  .callOv.mini .mB.end,
+  .cBtn.mini,
+  .tsB.rot,
+  .tsB.rot.on,
+  .tsB.hold,
+  .tsB.drop.on,
+  .tsModes .vs,
+  .tsModes .vs.inv,
+  .plMsg,
+  .stkPop .stkFrom,
+  .stkPop .stkCap,
+  .bqBoard,
+  .srLid,
+  .srOpen,
+  .srSteps span.ok,
+  .stStars,
+  .bbBoard i,
+  .bbBoard i:nth-child(16n+1),
+  .bbBoard i:nth-child(16n+3),
+  .bbBoard i:nth-child(16n+5),
+  .bbBoard i:nth-child(16n+7),
+  .bbBoard,
+  .ntAlarm button,
+  .ntProg,
+  .ntRem,
+  .ntTools button.on,
+  .ntOpt,
+  .ntOpt input[type=datetime-local],
+  .memoMsg .bub,
+  .dr.drFull .drFeed span,
+  .drStage,
+  .drZoomR,
+  .ktTopL .ktOrd,
+  .ktTopL .ktOrd.first,
+  .ktTopL .ktOrd>i,
+  .ktBtns .ktB.chop.ready,
+  .chDot.w,
+  .chP.w>b,
+  .chReq,
+  .drPickBtns .btn.on,
+  .skTap,
+  .tsModes .vs){--ink:#5a3b2e;--muted:#8f7365;color:#5a3b2e}
+body[data-theme="night"] .bqPl>div.b span{color:#cfc6ff}
+body[data-theme="night"] :is(.bqPl em,.chPl em,.tsFoe em){color:#ff8fa5}
+@keyframes beat{50%{transform:scale(1.2)}}
+@keyframes bob{50%{transform:translateY(-3px)}}
+@keyframes bqBob{50%{transform:translateY(-6%)}}
+@keyframes bqFlip{0%{transform:rotateY(90deg) scale(1.15)}100%{transform:none}}
+@keyframes bqPop{0%{transform:scale(1.35)}100%{transform:none}}
+@keyframes bqShake{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
