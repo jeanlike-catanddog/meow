@@ -37,6 +37,10 @@
 
 一個人開房間拿到 5 個字的房間碼，另一個人輸入就能連上。兩支手機直接連（WebRTC），不經過伺服器；只有配對時用 PeerJS 的免費公用牽線伺服器（0.peerjs.com）。雙人遊戲的存檔以開房間的人為準。本機測試：`node tools/sigserver.js`（假的牽線伺服器）＋ `python3 -m http.server 8765`。
 
+## 訪客統計
+
+用 GoatCounter 做匿名統計（不用 cookie），後台：https://meownest.goatcounter.com/ （要登入）。在 localhost 測試時不會計算。
+
 ## 授權與來源
 
 - 字型「俐方體11號」（Cubic 11），SIL Open Font License 1.1，見 `fonts/Cubic_11-OFL.txt`。來源：https://github.com/ACh-K/Cubic-11

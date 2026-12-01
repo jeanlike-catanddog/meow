@@ -9,6 +9,19 @@ const App = (function(){
   const clone = o => o==null ? o : JSON.parse(JSON.stringify(o));
   const { sprite, icon } = Pix;
   const SITE = "喵喵小小窩";
+
+  /* ---------- 匿名訪客統計（GoatCounter，後台：meownest.goatcounter.com） ----------
+     不用 cookie、不記名字，只算「有幾次打開、玩了哪個遊戲、開了幾個房間」。在自己電腦測試時不算。 */
+  const STAT = "https://meownest.goatcounter.com/count";
+  function stat(path, title, ev){
+    if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+    try{
+      const q = new URLSearchParams({ p: path, t: title || path, rnd: Math.random().toString(36).slice(2, 8) });
+      if(ev) q.set("e", "true");
+      else { q.set("s", screen.width + "," + screen.height + "," + (window.devicePixelRatio || 1)); if(document.referrer && !document.referrer.startsWith(location.origin)) q.set("r", document.referrer); }
+      const img = new Image(); img.src = STAT + "?" + q.toString();
+    }catch(e){}
+  }
   const games = [];
   let curGame = null;
 
@@ -217,7 +230,7 @@ const App = (function(){
         if(was !== mate.user_id) room.st = saved && typeof saved === "object" ? saved : {};
         NET.send({ t: "all", st: room.st });
       }
-      if(was !== mate.user_id){ SFX.join(); toast(`${sprite(mate.cat, "wave")}<span>跟 <b>${esc(mate.name)}</b> 連上了！</span>`, 3500); }
+      if(was !== mate.user_id){ if(NET.role === "host") stat("連線成功", "連線成功", true); SFX.join(); toast(`${sprite(mate.cat, "wave")}<span>跟 <b>${esc(mate.name)}</b> 連上了！</span>`, 3500); }
       firePres(); refreshRoomUi();
     } else if(m.t === "all" && NET.role === "guest"){
       room.st = m.st && typeof m.st === "object" ? m.st : {}; Object.keys(subs).forEach(k => { if(isShared(k)) emit(k); });
@@ -254,7 +267,7 @@ const App = (function(){
   let netUi = { st: "off", code: "", err: "" };   /* off / hosting / joining / on / lost */
   let rejoinT = 0, rejoinN = 0, byeFrom = false;
   function netEvent(type, data){
-    if(type === "code"){ netUi = { st: "hosting", code: data, err: "" }; saveRoom(); refreshRoomUi(); }
+    if(type === "code"){ if(netUi.st === "opening" && !netUi.code) stat("開房間", "開房間", true); netUi = { st: "hosting", code: data, err: "" }; saveRoom(); refreshRoomUi(); }
     else if(type === "open"){ rejoinN = 0; byeFrom = false; netUi.st = "on"; NET.send({ t: "hi", uid: me.uid, name: me.name, cat: me.cat }); saveRoom(); refreshRoomUi(); }
     else if(type === "msg") onMsg(data);
     else if(type === "close"){
@@ -266,6 +279,7 @@ const App = (function(){
       refreshRoomUi();
     } else if(type === "error"){
       if(NET.role === "guest" && rejoinN > 0 && rejoinN < 12){ retry(); return; }
+      if(NET.role === "guest" || netUi.st === "joining") stat("連線失敗", "連線失敗", true);
       netUi = { st: "off", code: netUi.code, err: data }; mate = null; firePres(); saveRoom(true); refreshRoomUi();
     }
   }
@@ -545,6 +559,7 @@ const App = (function(){
     v.innerHTML = `<div class="gtop"><button class="btn sub" id="bBack">◀ 回大廳</button><span class="gname">${esc(g.name)}</span></div><div id="gArea"></div>`;
     $("bBack").addEventListener("click", () => { SFX.tap(); go("home"); });
     curGame = g; roomUiHook = () => {};
+    stat("/game/" + g.id, g.name + (PAIR.has(g.id) || (g.id === "typing" && live()) ? "（雙人）" : ""));
     if(PAIR.has(g.id) && live()) NET.send({ t: "nav", g: g.id });
     try{ g.mount($("gArea"), ctx); }catch(e){ console.error(e); $("gArea").innerHTML = `<div class="box pad">這個遊戲出了點問題，請回大廳再試一次</div>`; }
   }
@@ -560,6 +575,7 @@ const App = (function(){
 
   function start(){
     applyKb(); setupHaptic(); resumeRoom();
+    stat("/", SITE);
     window.addEventListener("hashchange", render);
     render();
     if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
